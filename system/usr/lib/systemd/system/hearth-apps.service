@@ -1,0 +1,14 @@
+[Unit]
+Description=Install the default Hearth OS apps
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=!/var/lib/hearth/apps-installed
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+StateDirectory=hearth
+ExecStart=/usr/libexec/hearth-install-apps
+# The PC may not be on Wi-Fi yet during first setup, so keep trying.
+Restart=on-failure
+RestartSec=2min

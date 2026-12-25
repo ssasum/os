@@ -1,0 +1,107 @@
+# lint -> build -> boot test -> update/rollback test -> release.
+# People's PCs follow the "stable" tag, which only moves when every test passes.
+name: Release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "40 3 * * *" # nightly, to pick up Fedora security fixes
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: sudo apt-get update && sudo apt-get install -y shellcheck python3-pytest
+      - run: make lint
+
+  build:
+    needs: lint
+    runs-on: ubuntu-26.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Read settings
+        run: grep -E '^(OS_ID|IMAGE_OWNER)=' os.env >> "$GITHUB_ENV"
+
+      - name: Check release settings
+        if: env.PUBLISH == 'true'
+        env:
+          SIGNING_SECRET: ${{ secrets.SIGNING_SECRET }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$IMAGE_OWNER" = "${GITHUB_REPOSITORY_OWNER,,}" ] || fail "Set IMAGE_OWNER in os.env to ${GITHUB_REPOSITORY_OWNER,,}"
+          [ -f keys/cosign.pub ] || fail "Add keys/cosign.pub (see keys/README.md)"
+          [ -n "$SIGNING_SECRET" ] || fail "Add the SIGNING_SECRET repository secret (see keys/README.md)"
+
+      - name: Free disk space
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+
+      - run: sudo apt-get update && sudo apt-get install -y podman qemu-system-x86 qemu-utils ovmf swtpm python3-pytest
+
+      # Ubuntu's AppArmor profile for bwrap stops the disk builder from mounting
+      # its inputs. This machine is deleted after the job; the OS is unaffected.
+      - name: Let the disk builder use its sandbox
+        run: sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
+
+      - run: make image
+      - run: make test-image
+      - run: make disk
+
+      - name: Allow hardware acceleration
+        run: sudo chmod 666 /dev/kvm
+
+      - run: make test-vm
+      - run: make test-update
+
+      - name: Explain a failure
+        if: failure()
+        run: |
+          df -h /
+          echo "--- blocked by AppArmor (the build machine's security layer)"
+          sudo dmesg | grep -i 'apparmor="DENIED"' | tail -20 || true
+          echo "--- AppArmor profiles for mount and container tools"
+          sudo aa-status 2>/dev/null | grep -iE 'mount|podman|crun|runc|osbuild|bwrap' || true
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: env.PUBLISH == 'true'
+        with:
+          cosign-release: v3.1.5
+
+      - name: Publish and sign
+        if: env.PUBLISH == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COSIGN_PRIVATE_KEY: ${{ secrets.SIGNING_SECRET }}
+          COSIGN_PASSWORD: ""
+        run: |
+          set -euo pipefail
+          ref="ghcr.io/$IMAGE_OWNER/$OS_ID"
+          version="$(date -u +%Y%m%d)-${GITHUB_SHA::7}"
+          echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          echo "$GITHUB_TOKEN" | cosign login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+          sudo podman push --digestfile /tmp/digest "localhost/$OS_ID:dev" "$ref:$version"
+          digest="$(sudo cat /tmp/digest)"
+          # Old signature format: it is what podman and bootc can verify today.
+          cosign sign -y --new-bundle-format=false --use-signing-config=false \
+            --key env://COSIGN_PRIVATE_KEY "$ref@$digest"
+          cosign verify --key keys/cosign.pub "$ref@$digest" > /dev/null
+
+          # Move "stable" last, so PCs never see an unsigned or untested version.
+          sudo skopeo copy --preserve-digests "docker://$ref@$digest" "docker://$ref:stable"

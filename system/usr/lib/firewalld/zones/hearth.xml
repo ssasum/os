@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<zone>
+  <short>Hearth Home</short>
+  <description>Blocks incoming connections except those needed to join a network and find printers.</description>
+  <service name="dhcpv6-client"/>
+  <service name="mdns"/>
+</zone>
