@@ -64,6 +64,15 @@ jobs:
       - run: make test-vm
       - run: make test-update
 
+      - name: Explain a failure
+        if: failure()
+        run: |
+          df -h /
+          echo "--- blocked by AppArmor (the build machine's security layer)"
+          sudo dmesg | grep -i 'apparmor="DENIED"' | tail -20 || true
+          echo "--- AppArmor profiles for mount and container tools"
+          sudo aa-status 2>/dev/null | grep -iE 'mount|podman|crun|runc|osbuild|bwrap' || true
+
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         if: env.PUBLISH == 'true'
         with:
