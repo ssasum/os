@@ -1,0 +1,6 @@
+# Flathub app IDs installed on first boot, one per line.
+org.libreoffice.LibreOffice    # Word, Excel and PowerPoint files
+org.videolan.VLC               # video and music
+org.kde.okular                 # PDFs
+org.kde.gwenview               # photos
+org.gnome.World.PikaBackup     # backups to a USB disk or network drive

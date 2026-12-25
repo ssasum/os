@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# First boot: add the Flathub app store and install the default apps.
+set -euo pipefail
+
+list=${1:-/usr/share/hearth/apps.list}
+done_file=${2:-/var/lib/hearth/apps-installed}
+
+flatpak remote-add --system --if-not-exists flathub \
+    https://dl.flathub.org/repo/flathub.flatpakrepo
+
+mapfile -t apps < <(sed -e 's/#.*//' -e 's/[[:space:]]//g' -e '/^$/d' "$list")
+
+flatpak install --system --noninteractive --or-update flathub "${apps[@]}"
+
+# Only reached when everything installed, so a failed run is retried.
+touch "$done_file"

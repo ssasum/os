@@ -1,0 +1,10 @@
+# Started by a timer, not at boot, so a slow download never holds up startup.
+[Unit]
+Description=Install the default Hearth OS apps shortly after first boot
+ConditionPathExists=!/var/lib/hearth/apps-installed
+
+[Timer]
+OnBootSec=1min
+
+[Install]
+WantedBy=timers.target

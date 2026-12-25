@@ -1,0 +1,13 @@
+[Unit]
+Description=Download the next Hearth OS version (applied on next restart)
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/run/ostree-booted
+ConditionACPower=true
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bootc upgrade --quiet
+ExecStart=-/usr/bin/flatpak update --system --noninteractive
+Nice=10
+IOSchedulingClass=idle
