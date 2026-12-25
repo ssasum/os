@@ -54,6 +54,11 @@ jobs:
 
       - run: sudo apt-get update && sudo apt-get install -y podman qemu-system-x86 qemu-utils ovmf swtpm python3-pytest
 
+      # Ubuntu's AppArmor profile for bwrap stops the disk builder from mounting
+      # its inputs. This machine is deleted after the job; the OS is unaffected.
+      - name: Let the disk builder use its sandbox
+        run: sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
+
       - run: make image
       - run: make test-image
       - run: make disk

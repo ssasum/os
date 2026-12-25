@@ -23,7 +23,7 @@ The first run will stop with a clear message if step 2 or 3 is missing.
 Needs an Intel/AMD PC with virtualisation, about 60 GB free, and:
 
 - Fedora: `sudo dnf install podman make ShellCheck python3-pytest qemu-system-x86 qemu-img edk2-ovmf swtpm`
-- Ubuntu: `sudo apt install podman make shellcheck python3-pytest qemu-system-x86 qemu-utils ovmf swtpm`
+- Ubuntu (`make disk` may be blocked by AppArmor on recent versions; use Fedora or Option A if so): `sudo apt install podman make shellcheck python3-pytest qemu-system-x86 qemu-utils ovmf swtpm`
 
 ```bash
 git init            # once
